@@ -45,6 +45,14 @@
         if (m[1] in labels) errors.push({ line, msg: "label " + m[1] + " is defined twice" });
         labels[m[1]] = pc; s = m[2];
       }
+      const eq = /^(\w+)\s*=\s*(\S+)$/.exec(s);          // NAME = number: a constant, used like a label
+      if (eq) {
+        const v = parseInt0(eq[2]);
+        if (v === null) errors.push({ line, msg: "not a number: " + eq[2] });
+        else if (eq[1] in labels) errors.push({ line, msg: eq[1] + " is defined twice" });
+        else labels[eq[1]] = v;
+        return;
+      }
       if (s === ".page") {
         while (pc % 16) { items.push({ pc, s: "HALT", line }); pc++; }
         return;

@@ -84,6 +84,22 @@ const same = (what, got, want) => {
     same("the keys reached the memory", [b.mem[0x41], b.mem[0x32], b.mem[0x13], b.mem[0x91], b.mem[0x11], b.mem[0x21], b.mem[0x42]], [4, 3, 1, 9, 1, 2, 4]);
     same("OUT 3 shows the poked cell", b.out[3], 9);
   }
+  // the calculator: the same keys on the board and in the simulator
+  {
+    const r = assemble(fs.readFileSync(path.join(__dirname, "../examples/calc.asm"), "utf8")), sim = new Sim();
+    await board.clearMem();
+    let b = await board.load(r.rom); await sim.load(r.rom); prime(sim, b);
+    const K = { "+": [2, 1], "-": [2, 2], "x": [2, 3], "/": [2, 4], "=": [3, 1], "C": [3, 2], ".": [3, 3], "~": [3, 4] };
+    for (const seq of ["22/7=", "C12345678x0.5=", "C1.5~-0.25=", "C1/0="]) {
+      for (const ch of seq) {
+        const k = /\d/.test(ch) ? [1, Number(ch)] : K[ch];
+        for (const t of [board, sim]) await t.key(k[0], k[1]);
+        b = await board.run(60000); const s = await sim.run(60000);
+        same("calculator " + seq + " at " + ch, pick(b), pick(s));
+      }
+      console.log("calculator " + seq + " -> OUT " + b.out.map((v) => v.toString(16)).join(""));
+    }
+  }
   await board.close();
   console.log(checks + " checks, " + bad + " failures");
   br.kill();

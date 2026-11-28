@@ -57,12 +57,14 @@ after it. Two things to know:
 Keys are queued, so none is lost while the program is busy. With the calculator panel focused the
 computer's keyboard works too (digits, `+ - * /`, `=` or Enter, `c` or Esc, `.`).
 
-`examples/keys.asm` is number entry, `examples/counter.asm` a decimal counter on the display.
+`examples/calc.asm` is a four-function calculator on these ports (8 digits, a floating point, a
+sign; `node test/test_calc.js` checks it against a model with random keys), `examples/keys.asm`
+only number entry, `examples/counter.asm` a decimal counter on the display.
 
 ## The assembler
 
 The language of `tools/microcpu.py` in the chip's repository: one instruction a line, `label:`,
-`; comment`, numbers in decimal, `0x` or `0b`, `lo(label)` `mid(label)` `hi(label)` for the nibbles
+`; comment`, `NAME = number` for a constant, numbers in decimal, `0x` or `0b`, `lo(label)` `mid(label)` `hi(label)` for the nibbles
 of an address, and `.page` to pad to the next 16-word page (`BR BZ BNZ BC` reach only their own
 page; `JMP JZ JNZ JC JNC CALL` take two words and reach everywhere). The instruction set is in the
 chip's [documentation](https://github.com/kdp1965/ttsky26e-um-pettit-microcpu/blob/main/docs/info.md).

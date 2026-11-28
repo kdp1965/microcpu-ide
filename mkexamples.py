@@ -5,7 +5,7 @@ file:// too, where fetch does not).  The first comment line of a program is its 
 import json
 import os
 
-ORDER = ["counter.asm", "keys.asm", "fib.asm"]
+ORDER = ["calc.asm", "keys.asm", "counter.asm", "fib.asm"]
 here = os.path.dirname(os.path.abspath(__file__))
 names = sorted(f for f in os.listdir(here + "/examples") if f.endswith(".asm"))
 names = [f for f in ORDER if f in names] + [f for f in names if f not in ORDER]

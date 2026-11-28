@@ -9,7 +9,7 @@
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const FLOW = new Set(["BR", "BZ", "BNZ", "BC", "JMP", "JZ", "JNZ", "JC", "JNC", "CALL", "RET", "JPX", "HALT"]);
   const HOST = new Set(["IN", "OUT", "LDM", "STM", "STN"]);
-  const TOKEN = /(\w+:)|(\.\w+)|\b(lo|mid|hi)(?=\()|\b(R[0-3])\b|\b(0x[0-9a-f]+|0b[01]+|\d+)\b|([A-Za-z_]\w*)/gi;
+  const TOKEN = /(\w+:|^\s*\w+(?=\s*=))|(\.\w+)|\b(lo|mid|hi)(?=\()|\b(R[0-3])\b|\b(0x[0-9a-f]+|0b[01]+|\d+)\b|([A-Za-z_]\w*)/gi;
 
   function highlight(line, mnemonics) {
     const k = line.indexOf(";");
