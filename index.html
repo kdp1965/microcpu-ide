@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>MicroCPU IDE</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #070b13; --panel: #0e1422; --panel2: #121a2b; --field: #0a0f1a; --line: #1f2a40; --line2: #2c3a57;
+    --ink: #e3eaf6; --dim: #8291ab; --faint: #4d5a73;
+    --cyan: #22e6ff; --pink: #ff4fd8; --amber: #ffc857; --green: #5be08a; --red: #ff6b6b;
+    --row: 20px;
+    --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+         display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+  button, select, input { font: inherit; color: var(--ink); }
+  button { padding: 5px 13px; border-radius: 7px; border: 1px solid var(--line2); background: var(--panel2); cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { border-color: var(--cyan); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--cyan); border-color: var(--cyan); color: #04121a; font-weight: 650; }
+  button.primary.stale { background: var(--amber); border-color: var(--amber); }
+  button.go { border-color: var(--green); color: var(--green); font-weight: 650; min-width: 86px; }
+  button.go.on { border-color: var(--amber); color: var(--amber); }
+  button.small { padding: 1px 8px; font-size: 12px; }
+  select { padding: 5px 6px; border-radius: 7px; border: 1px solid var(--line2); background: var(--panel2); max-width: 260px; }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+  kbd { font: 11px var(--mono); color: var(--dim); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; margin-left: 5px; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  h1 { font: 700 18px var(--mono); margin: 0 6px 0 0; letter-spacing: .02em; }
+  h1 span { background: linear-gradient(90deg, var(--cyan), var(--pink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h1 small { font: 500 12px var(--mono); color: var(--dim); letter-spacing: .12em; margin-left: 6px; }
+  .chip { font: 12px var(--mono); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line2); color: var(--dim); display: inline-flex; align-items: center; gap: 7px; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .chip.board { color: var(--ink); border-color: var(--green); }
+  .chip.board i { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .spacer { flex: 1; }
+
+  #bar { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  #bar label { color: var(--dim); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+  #status { font: 13px var(--mono); margin-left: 8px; }
+  #status.halt { color: var(--amber); } #status.break { color: var(--pink); } #status.run { color: var(--green); }
+  #asm { font: 13px var(--mono); color: var(--dim); background: none; border: 0; padding: 0; text-align: right; cursor: default; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+  #asm.bad { color: var(--red); cursor: pointer; }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 452px; min-height: 0; }
+  #editor { min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
+  aside { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; }
+  h2 { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .14em; color: var(--dim); margin: 0 0 9px; display: flex; align-items: center; gap: 8px; }
+  h2 .spacer { flex: 1; }
+  h2 em { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--faint); }
+
+  /* the editor */
+  .ed { display: flex; height: 100%; font: 13px/var(--row) var(--mono); background: var(--field); overflow: hidden; }
+  .ed-gutter { flex: none; width: 152px; overflow: hidden; user-select: none; border-right: 1px solid var(--line); background: var(--panel); color: var(--faint); }
+  .ed-g { height: var(--row); display: flex; cursor: pointer; white-space: pre; }
+  .ed-g:hover .ed-bp::before { opacity: .35; }
+  .ed-bp { width: 18px; position: relative; }
+  .ed-bp::before { content: ""; position: absolute; left: 5px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); opacity: 0; }
+  .ed-g.bp .ed-bp::before { opacity: 1; box-shadow: 0 0 6px var(--red); }
+  .ed-g.bp.nocode .ed-bp::before { background: none; border: 2px solid var(--red); box-shadow: none; }
+  .ed-n { width: 34px; text-align: right; padding-right: 8px; }
+  .ed-a { width: 34px; color: var(--dim); }
+  .ed-w { flex: 1; color: var(--amber); opacity: .85; overflow: hidden; }
+  .ed-g.pc { background: rgba(34, 230, 255, .14); } .ed-g.pc .ed-a { color: var(--cyan); font-weight: 700; }
+  .ed-g.err .ed-n { color: var(--red); font-weight: 700; }
+  .ed-pad { height: 60px; }
+  .ed-code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+  .ed-hl { position: absolute; left: 0; top: 0; margin: 0; padding: 0 12px 60px; min-width: 100%; pointer-events: none; white-space: pre; font: inherit; tab-size: 8; }
+  .ed-l { height: var(--row); margin: 0 -12px; padding: 0 12px; }
+  .ed-l.pc { background: rgba(34, 230, 255, .14); box-shadow: inset 3px 0 0 var(--cyan); }
+  .ed-l.err { background: rgba(255, 107, 107, .12); text-decoration: underline wavy rgba(255, 107, 107, .7); text-underline-offset: 3px; }
+  .ed-text { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0 12px 60px; border: 0; outline: 0; resize: none; background: transparent;
+             color: transparent; caret-color: var(--ink); font: inherit; white-space: pre; overflow: auto; tab-size: 8; }
+  .ed-text::selection { background: rgba(34, 230, 255, .25); }
+  .t-com { color: #5f6f8c; font-style: italic; } .t-label { color: var(--pink); } .t-ref { color: #f3a6e4; } .t-dir { color: var(--amber); }
+  .t-op { color: var(--cyan); } .t-flow { color: var(--green); } .t-host { color: var(--amber); } .t-reg { color: #9db4ff; } .t-num { color: #ffb38a; } .t-fn { color: var(--amber); }
+
+  /* registers */
+  #regs { display: grid; grid-template-columns: 1.5fr repeat(7, 1fr); gap: 6px; }
+  .reg { background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 4px 0 5px; text-align: center; }
+  .reg b { display: block; font: 600 10px var(--mono); color: var(--dim); letter-spacing: .08em; }
+  .reg span { font: 600 19px var(--mono); }
+  .reg.pc span { color: var(--cyan); } .reg.flag span { color: var(--amber); }
+  .reg.chg { border-color: var(--pink); } .reg.chg span { color: var(--pink); }
+  #info { margin-top: 9px; font: 12px/1.7 var(--mono); color: var(--dim); display: grid; grid-template-columns: auto 1fr; gap: 0 12px; }
+  #info b { color: var(--ink); font-weight: 500; }
+
+  /* calculator */
+  #display { background: #05080d; border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 8px; display: flex; align-items: center; gap: 4px; justify-content: flex-end; position: relative; }
+  #display svg { width: 36px; height: 54px; flex: none; }
+  #display .seg { fill: #101a26; } #display .seg.on { fill: var(--cyan); filter: drop-shadow(0 0 3px rgba(34, 230, 255, .8)); }
+  #flags { display: flex; flex-direction: column; gap: 4px; font: 700 11px var(--mono); color: #142130; margin-right: auto; }
+  #flags .on { color: var(--pink); text-shadow: 0 0 6px var(--pink); }
+  #keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 9px; }
+  #keys button { font: 600 16px var(--mono); padding: 7px 0; }
+  #keys button.op { color: var(--amber); } #keys button.cmd { color: var(--pink); }
+  #calc:focus-within #display { border-color: var(--line2); }
+  .hint { font-size: 12px; color: var(--faint); margin: 8px 0 0; line-height: 1.45; }
+  .hint code { font: 11.5px var(--mono); color: var(--dim); }
+
+  /* ports */
+  .ports { display: grid; grid-template-columns: 34px repeat(15, 1fr); gap: 3px; align-items: center; font: 12px var(--mono); }
+  .ports + .ports { margin-top: 8px; }
+  .ports > b { color: var(--dim); font-weight: 600; font-size: 11px; }
+  .port { text-align: center; }
+  .port small { display: block; color: var(--faint); font-size: 10px; line-height: 1.2; }
+  .port input, .port span { display: block; width: 100%; height: 22px; line-height: 20px; text-align: center; font: 600 13px/20px var(--mono); padding: 0;
+                            background: var(--field); border: 1px solid var(--line); border-radius: 4px; }
+  .port input:focus { border-color: var(--cyan); outline: none; }
+  .port.key input { border-color: #3a2a55; color: var(--pink); }
+  .port.chg span { border-color: var(--pink); color: var(--pink); }
+
+  /* memory */
+  #ram { border-collapse: collapse; font: 12.5px var(--mono); width: 100%; table-layout: fixed; outline: none; }
+  #ram th { color: var(--faint); font-weight: 500; font-size: 10.5px; height: 18px; }
+  #ram td { text-align: center; height: 21px; cursor: pointer; border: 1px solid transparent; border-radius: 3px; color: #b9c5d9; }
+  #ram td.zero { color: #3b4760; }
+  #ram td.chg { color: var(--pink); font-weight: 700; }
+  #ram td.m { border-color: var(--cyan); } #ram td.n { border-color: var(--amber); }
+  #ram td.m.n { border-color: var(--cyan) var(--amber) var(--amber) var(--cyan); }
+  #ram:focus td.sel, #ram td.sel { background: var(--line2); color: #fff; }
+  .legend { font: 11px var(--mono); color: var(--dim); display: flex; gap: 14px; margin-top: 7px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border: 1px solid; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+  footer { border-top: 1px solid var(--line); background: var(--panel); height: 96px; overflow-y: auto; padding: 6px 14px; font: 12px/1.55 var(--mono); color: var(--dim); }
+  footer div.err { color: var(--red); } footer div.ok { color: var(--green); }
+  progress { width: 160px; height: 6px; vertical-align: middle; }
+  @media (max-width: 900px) {
+    html, body { height: auto; }
+    body { display: block; overflow: auto; }
+    footer { height: auto; max-height: 160px; }
+    main { grid-template-columns: minmax(0, 1fr); }
+    #editor { height: 60vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    aside { overflow: visible; }
+    #regs { grid-template-columns: repeat(4, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Micro<span>CPU</span><small>IDE</small></h1>
+  <span id="target" class="chip"><i></i><span id="targetName">Simulator</span></span>
+  <button id="connect">Connect board</button>
+  <progress id="upload" max="1" value="0" hidden></progress>
+  <span class="spacer"></span>
+  <select id="examples" aria-label="Load an example"><option value="">Examples…</option></select>
+  <button id="open">Open…</button>
+  <button id="save">Save</button>
+  <input type="file" id="file" accept=".asm,.s,.txt" hidden>
+</header>
+
+<div id="bar">
+  <button id="load" class="primary" title="Assemble, send the program to the target and reset (Ctrl/Cmd+Enter)">Load</button>
+  <button id="run" class="go" title="Run or pause (F5)">▶ Run</button>
+  <button id="step" title="One instruction (F10)">Step</button>
+  <button id="reset" title="Reset the chip: the PC goes to 0, the registers keep their values">Reset</button>
+  <label>Speed
+    <select id="speed">
+      <option value="0">full</option>
+      <option value="1000">1000 / s</option>
+      <option value="100">100 / s</option>
+      <option value="10">10 / s</option>
+      <option value="2">2 / s</option>
+    </select>
+  </label>
+  <span id="status">Not loaded</span>
+  <span class="spacer"></span>
+  <button id="asm"></button>
+</div>
+
+<main>
+  <div id="editor"></div>
+  <aside>
+    <section>
+      <h2>Registers <span class="spacer"></span><em id="next"></em></h2>
+      <div id="regs"></div>
+      <div id="info"></div>
+    </section>
+    <section id="calc" tabindex="0" aria-label="Calculator: display and keypad">
+      <h2>Calculator <span class="spacer"></span><em>OUT 0–9 · IN 0, 1</em></h2>
+      <div id="display"></div>
+      <div id="keys"></div>
+      <p class="hint">Display: <code>OUT p</code> is digit <code>p</code> (0 the right-most; 10 <code>-</code>, 11 <code>E</code>, 12 <code>r</code>, 13 <code>o</code>, 14 <code>_</code>, 15 blank),
+        <code>OUT 8</code> the digit with the point, <code>OUT 9</code> the signs (1 minus, 2 error, 4 memory).
+        Keypad: <code>IN 0</code> is the kind of key waiting (0 none, 1 digit, 2 operator <code>+ − × ÷</code> = 1..4, 3 command <code>= C . ±</code> = 1..4),
+        <code>IN 1</code> its value; reading <code>IN 1</code> takes the key.</p>
+    </section>
+    <section>
+      <h2>Ports</h2>
+      <div class="ports" id="inp"></div>
+      <div class="ports" id="out"></div>
+    </section>
+    <section>
+      <h2>Ext RAM <em>256 nibbles</em> <span class="spacer"></span><button id="clear" class="small">Clear</button></h2>
+      <table id="ram" tabindex="0" aria-label="External memory: select a cell and type a hex digit"></table>
+      <div class="legend"><span><i style="border-color: var(--cyan)"></i>{R1, R0}: LDM, STM</span><span><i style="border-color: var(--amber)"></i>{R3, R2}: STN</span></div>
+    </section>
+  </aside>
+</main>
+
+<footer id="log"></footer>
+
+<script src="asm.js"></script>
+<script src="sim.js"></script>
+<script src="board.js"></script>
+<script src="bitstream.js"></script>
+<script src="examples.js"></script>
+<script src="editor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
