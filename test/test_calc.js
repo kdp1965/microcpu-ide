@@ -19,7 +19,7 @@ class Model {
       if (this.dp) { if (x.e === 7) return; x.e++; }
       x.m = x.m * 10n + BigInt(v);
     } else if (c === 2) {
-      if (this.op && !this.neu) { this.compute(); if (this.err) return; }
+      if (this.op && this.neu !== 1) { this.compute(); if (this.err) return; }
       this.a = Object.assign({}, this.e); this.op = v; this.neu = 1;
     } else if (v === 1) {
       if (!this.op) return;
@@ -27,7 +27,16 @@ class Model {
       this.op = 0; this.neu = 1;
     } else if (v === 2) this.clear();
     else if (v === 3) { if (this.neu) this.fresh(); this.dp = 1; }
-    else if (this.e.m !== 0n) this.e.s ^= 1;
+    else if (v === 4) { if (this.e.m !== 0n) this.e.s ^= 1; }
+    else {
+      if (this.e.s) { this.err = 1; return; }
+      const n = this.e.m * 10n ** BigInt(8 - (this.e.e & 1));
+      const isqrt = (x) => { let r = 0n; for (let b = 1n << 40n; b; b >>= 1n) if ((r + b) * (r + b) <= x) r += b; return r; };
+      let x = n, w = isqrt(x), e = (this.e.e >> 1) + 4;
+      while (w < P7 && e < 7) { x *= 100n; w = isqrt(x); e++; }
+      this.finish(w, e, 0);
+      if (!this.err) this.neu = 2;
+    }
   }
   compute() {
     const a = Object.assign({}, this.a), b = this.e;
@@ -47,6 +56,9 @@ class Model {
       w = n / b.m; let rem = n % b.m; e = a.e; s = a.s ^ b.s;
       while (w < P7 && e < 7) { rem *= 10n; w = w * 10n + rem / b.m; rem %= b.m; e++; }
     }
+    this.finish(w, e, s);
+  }
+  finish(w, e, s) {
     while (w >= P8 || e > 7) { if (e === 0) { this.err = 1; return; } w /= 10n; e--; }
     while (e > 0 && w % 10n === 0n) { w /= 10n; e--; }
     if (w === 0n) s = 0;
@@ -62,9 +74,9 @@ class Model {
   }
 }
 
-const NAMES = { "1,": "", "2,1": "+", "2,2": "-", "2,3": "x", "2,4": "/", "3,1": "=", "3,2": "C", "3,3": ".", "3,4": "~" };
+const NAMES = { "1,": "", "2,1": "+", "2,2": "-", "2,3": "x", "2,4": "/", "3,1": "=", "3,2": "C", "3,3": ".", "3,4": "~", "3,5": "r" };
 const name = (k) => (k[0] === 1 ? String(k[1]) : NAMES[k.join(",")]);
-const parse = (s) => s.split("").map((ch) => (/\d/.test(ch) ? [1, Number(ch)] : { "+": [2, 1], "-": [2, 2], "x": [2, 3], "/": [2, 4], "=": [3, 1], "C": [3, 2], ".": [3, 3], "~": [3, 4] }[ch]));
+const parse = (s) => s.split("").map((ch) => (/\d/.test(ch) ? [1, Number(ch)] : { "+": [2, 1], "-": [2, 2], "x": [2, 3], "/": [2, 4], "=": [3, 1], "C": [3, 2], ".": [3, 3], "~": [3, 4], "r": [3, 5] }[ch]));
 const text = (o) => {
   if (o[9] & 2) return "Error";
   let t = "";
@@ -102,7 +114,7 @@ const text = (o) => {
     return st;
   };
   for (const c of ["12+34=", "2+3x4=", "1.5x4=", "10/4=", "1/3=", "2/3x3=", "5-8=", "5~x3=", "99999999+1=", "12345678x10=", "1/0=", "1/0=7+1=",
-                   "0.1+0.2=", "100-0.01=", "12345678x0.5=", "1.2345678x1.2345678=", "22/7=", "8/0.125=", "0.0000001x0.1=", "5+=", "7x=", "9-9=", "3~-3~=", "1000000/0.0000001="]) {
+                   "0.1+0.2=", "100-0.01=", "12345678x0.5=", "1.2345678x1.2345678=", "22/7=", "8/0.125=", "0.0000001x0.1=", "5+=", "7x=", "9-9=", "3~-3~=", "1000000/0.0000001=", "2r", "16r", "0.25r", "9+16r=", "9+16r+1=", "2rx=", "99999999r", "0.0000001r", "5~r", "2r3", "144r/3="]) {
     await runKeys(parse(c), true);
   }
   let seed = 987654321;
@@ -113,7 +125,7 @@ const text = (o) => {
     const seq = [], n = 5 + rnd(40);
     for (let i = 0; i < n; i++) {
       const x = rnd(100);
-      seq.push(x < 62 ? [1, rnd(10)] : x < 82 ? [2, 1 + rnd(4)] : x < 90 ? [3, 1] : x < 95 ? [3, 3] : x < 98 ? [3, 4] : [3, 2]);
+      seq.push(x < 62 ? [1, rnd(10)] : x < 82 ? [2, 1 + rnd(4)] : x < 88 ? [3, 1] : x < 92 ? [3, 3] : x < 95 ? [3, 4] : x < 98 ? [3, 5] : [3, 2]);
     }
     keys += n;
     await runKeys(seq, false);

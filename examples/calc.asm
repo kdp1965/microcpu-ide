@@ -1,8 +1,9 @@
-; A four-function calculator: 8 digits, a floating decimal point, a sign.
+; A four-function calculator with a square root: 8 digits, a floating point, a sign.
 ;
 ; Keys: digits, . and +/- enter a number; + - x / chain (2 + 3 x 4 = is 20);
-; = gives the result; C clears.  A result that does not fit in 8 digits, and a
-; division by zero, show Error until the next key.  Results are cut to 8
+; = gives the result; the square root key works on the number displayed; C
+; clears.  A result that does not fit in 8 digits, a division
+; by zero and the root of a negative number show Error until the next key.  Results are cut to 8
 ; digits, not rounded.
 ;
 ; A number is 8 decimal digits, one in a memory cell (cell 0 the lowest), the
@@ -13,8 +14,9 @@
 ;   page 1  ENT   the number being entered, and the result: what is displayed
 ;   page 2  W     the working number: W = W + ENT and W = W - ENT are all the
 ;                 arithmetic there is
-;   page 3  Q     the quotient of a division
-;   page 4  BUF   the digits as displayed (leading zeros blanked)
+;   page 3  Q     the quotient of a division, the root
+;   page 4  BUF   the digits as displayed (leading zeros blanked); the number a
+;                 root is taken of
 ;   page 5  the variables below
 ;
 ; All four registers are pointers ({R1, R0} to load and store, {R3, R2} to
@@ -33,7 +35,8 @@ SE   = 1        ;      sign (1 = minus)
 EA   = 2        ; ACC: digits after the point
 SA   = 3        ;      sign
 OP   = 4        ; the operator waiting: 0 none, 1 + 2 - 3 x 4 /
-NEW  = 5        ; 1: the next digit starts a new number
+NEW  = 5        ; 1: the next digit starts a new number.  2: the same, after a root:
+                ;    the number displayed is still an operand
 DP   = 6        ; 1: the point has been typed
 EW   = 7        ; W: digits after the point
 SW   = 8        ;    sign
@@ -87,7 +90,9 @@ wait:   IN  0
         JZ  start       ; C
         CPI 3
         JZ  point
-        JMP sign
+        CPI 4
+        JZ  sign
+        JMP root
 
 digit:  LDI NEW
         CALL getv
@@ -148,7 +153,8 @@ oper:   LDI OP
         JZ  op1         ; nothing waiting
         LDI NEW
         CALL getv
-        JNZ op1         ; no right operand yet: the operator is replaced
+        CPI 1
+        JZ  op1         ; no right operand yet: the operator is replaced
         CALL compute
 op1:    LDI ENT         ; ACC = ENT
         ST  R1
@@ -188,6 +194,14 @@ equals: LDI OP
         LDI NEW
         CALL vp
         LDI 1
+        STM
+        CALL show
+        JMP wait
+
+root:   CALL sqrt
+        LDI NEW
+        CALL vp
+        LDI 2
         STM
         CALL show
         JMP wait
@@ -448,6 +462,164 @@ dv6:    LDI Q           ; W = Q
         LDI W
         ST  R3
         CALL copy
+
+        JMP signs
+
+; The square root, a digit at a time: the way it is done on paper, with only
+; subtractions.  The number is N = the digits x 10^7 or 10^8 (16 digits, and an
+; even count of them after the point), taken two digits at a time from the top
+; into the remainder W.  From W the odd numbers T, T + 2, T + 4 ... are taken
+; as often as they go: that count is the next digit of the root Q.  Then
+; T = (T - 1) x 10 + 1 for the next two digits.  T is in ENT, N in BUF.  When
+; N is used up and the root has fewer than 8 digits, N goes on with zeros.
+sqrt:   LDI SE
+        CALL getv
+        JNZ error       ; of a negative number
+        LDI EE
+        CALL getv
+        SHR
+        ADI 4
+        ST  R2
+        LDI EW          ; the root's digits after the point: half of N's
+        CALL putv
+        LDI ENT
+        ST  R1
+        LDI BUF
+        ST  R3
+        CALL copy
+        LDI EE
+        CALL getv
+        ANI 1
+        XRI 1
+        ADI 7
+        ST  R2
+        LDI CNT         ; N = the digits x 10^8, or 10^7 to make the count even
+        CALL putv
+sq0:    LDI CNT
+        CALL getv
+        JZ  sq1
+        ADI 15
+        STM
+        LDI BUF
+        ST  R1
+        CALL shl
+        JMP sq0
+sq1:    LDI W
+        CALL clr
+        LDI Q
+        CALL clr
+        LDI ENT
+        CALL clr
+        LDI 1
+        STM             ; T = 1 (clr leaves the pointer at cell 0)
+        LDI I
+        CALL vp
+        LDI 15
+        STM
+sq2:    CALL feed
+        CALL feed
+        CALL rdigit
+        LDI I
+        CALL getv
+        CPI 15
+        JNZ sq2         ; I is back at 15 after the eighth pair
+sq3:    LDI Q           ; more digits after the point while the root has room: N goes on with zeros
+        ST  R1
+        LDI 7
+        ST  R0
+        CALL zscan
+        JNZ sq4         ; eight digits
+        LDI EW
+        CALL getv
+        CPI 7
+        JC  sq4         ; seven after the point
+        ADI 1
+        STM
+        LDI W
+        ST  R1
+        CALL shl
+        CALL shl
+        CALL rdigit
+        JMP sq3
+sq4:    LDI Q
+        ST  R1
+        LDI W
+        ST  R3
+        CALL copy
+        LDI 0
+        ST  R2
+        LDI SW
+        CALL putv
+        JMP norm
+
+; rdigit: the next digit of the root, from the two digits just put into W
+rdigit: LDI Q
+        ST  R1
+        CALL shl
+rd1:    CALL subw
+        JNC rd2
+        LDI Q
+        ST  R1
+        LDI 0
+        ST  R0
+        LDM
+        ADI 1
+        STM
+        CALL inc2
+        JMP rd1
+rd2:    CALL addw       ; once too often: put it back
+        LDI ENT
+        ST  R1
+        LDI 0
+        ST  R0
+        LDM
+        ADI 15
+        STM             ; T - 1: T is odd
+        CALL shl
+        LDI 1
+        STM             ; x 10 + 1 (shl leaves the pointer at cell 0)
+        RET
+
+; feed: W = W x 10 + the digit I of N, and I one down
+feed:   LDI W
+        ST  R1
+        CALL shl
+        LDI I
+        CALL getv
+        ST  R2
+        ADI 15
+        STM
+        LD  R2
+        ST  R0
+        LDI BUF
+        ST  R1
+        LDM
+        ST  R2
+        LDI W
+        ST  R1
+        LDI 0
+        ST  R0
+        LD  R2
+        STM
+        RET
+
+; inc2: T = T + 2
+inc2:   LDI ENT
+        ST  R1
+        LDI 0
+        ST  R0
+        LDM
+        ADI 2
+in1:    CPI 10
+        JNC in2
+        ADI 6           ; 10 less, and one more in the next digit
+        STM
+        INC R0
+        LDM
+        ADI 1
+        JMP in1
+in2:    STM
+        RET
 
 signs:  LDI SA          ; x and /: the signs
         CALL getv

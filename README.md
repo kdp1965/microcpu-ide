@@ -52,13 +52,13 @@ after it. Two things to know:
 | `OUT 8` | the digit that has the decimal point (8..15: none) |
 | `OUT 9` | signs: 1 minus, 2 error, 4 memory |
 | `IN 0` | the kind of key that is waiting: 0 none, 1 a digit, 2 an operator, 3 a command |
-| `IN 1` | its value: the digit; `+ − × ÷` = 1..4; `= C . ±` = 1..4. Reading it takes the key |
+| `IN 1` | its value: the digit; `+ − × ÷` = 1..4; `= C . ± √` = 1..5. Reading it takes the key |
 
 Keys are queued, so none is lost while the program is busy. With the calculator panel focused the
-computer's keyboard works too (digits, `+ - * /`, `=` or Enter, `c` or Esc, `.`).
+computer's keyboard works too (digits, `+ - * /`, `=` or Enter, `c` or Esc, `.`, `_` for ±, `r` for √).
 
-`examples/calc.asm` is a four-function calculator on these ports (8 digits, a floating point, a
-sign; `node test/test_calc.js` checks it against a model with random keys), `examples/keys.asm`
+`examples/calc.asm` is a four-function calculator with a square root on these ports (8 digits, a
+floating point, a sign; `node test/test_calc.js` checks it against a model with random keys), `examples/keys.asm`
 only number entry, `examples/counter.asm` a decimal counter on the display.
 
 ## The assembler
