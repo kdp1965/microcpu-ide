@@ -178,9 +178,10 @@
       el.classList.toggle("chg", !!(final && old && n !== "PC" && String(old[n]) !== String(vals[n])));
     }
     const m = (st.r[1] << 4) | st.r[0], n2 = (st.r[3] << 4) | st.r[2];
-    $("info").innerHTML = "<span>{R1, R0}</span><b>0x" + hex(m, 2) + " = " + m + "</b><span>{R3, R2}</span><b>0x" + hex(n2, 2) + " = " + n2 + "</b>" +
-      "<span>return addresses</span><b>" + (st.stack.length ? st.stack.map((a) => hex(a, 3)).reverse().join(" ") : "none") + "</b>" +
-      "<span>words given</span><b>" + st.total.toLocaleString("en-US") + (st.keys ? " &nbsp; (" + st.keys + " keys waiting)" : "") + "</b>";
+    const ret = st.stack.length ? st.stack.map((a) => hex(a, 3)).reverse().join(" ") : "none";
+    $("info").innerHTML = "<span>{R1, R0}</span><b>0x" + hex(m, 2) + " = " + m + "</b><span>return addresses</span><b title=\"" + ret + "\">" + ret + "</b>" +
+      "<span>{R3, R2}</span><b>0x" + hex(n2, 2) + " = " + n2 + "</b>" +
+      "<span>words given</span><b>" + st.total.toLocaleString("en-US") + (st.keys ? " (" + st.keys + " keys)" : "") + "</b>";
     const rom = S.loaded ? S.loaded.rom : [];
     $("next").textContent = final && st.pc < rom.length ? "next: " + MCAsm.disasm(rom[st.pc], rom[st.pc + 1]) : "";
 

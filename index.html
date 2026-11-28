@@ -89,8 +89,9 @@
   .reg span { font: 600 19px var(--mono); }
   .reg.pc span { color: var(--cyan); } .reg.flag span { color: var(--amber); }
   .reg.chg { border-color: var(--pink); } .reg.chg span { color: var(--pink); }
-  #info { margin-top: 9px; font: 12px/1.7 var(--mono); color: var(--dim); display: grid; grid-template-columns: auto 1fr; gap: 0 12px; }
-  #info b { color: var(--ink); font-weight: 500; }
+  #info { margin-top: 9px; font: 12px/1.7 var(--mono); color: var(--dim); display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); gap: 0 10px; }
+  #info b { color: var(--ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #info b:nth-child(4n + 2) { margin-right: 14px; }
 
   /* calculator */
   #display { background: #05080d; border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 8px; display: flex; align-items: center; gap: 4px; justify-content: flex-end; position: relative; }
