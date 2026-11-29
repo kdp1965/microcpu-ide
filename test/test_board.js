@@ -87,6 +87,7 @@ const same = (what, got, want) => {
   // the calculator: the same keys on the board and in the simulator
   {
     const r = assemble(fs.readFileSync(path.join(__dirname, "../examples/calc.asm"), "utf8")), sim = new Sim();
+    await board.setInput(5, 0);                           // (left at 7 by the test above; the simulator here is new)
     await board.clearMem();
     let b = await board.load(r.rom); await sim.load(r.rom); prime(sim, b);
     const K = { "+": [2, 1], "-": [2, 2], "x": [2, 3], "/": [2, 4], "=": [3, 1], "C": [3, 2], ".": [3, 3], "~": [3, 4] };

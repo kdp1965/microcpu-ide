@@ -445,11 +445,17 @@ hello()
     //        confirm(text) -> Promise<bool>: asked before a design that is running is replaced
     //        and before a bitstream file is overwritten,
     //        progress(sent, total): of the bitstream upload }
-    // -> info: { fpga, run, has, bit, clock, uploaded, running }
+    // -> info: { machine, fpga, run, has, bit, clock, uploaded, running }
     async connect(cfg) {
       const code = BOARD_PY.replace("%PROJECT%", PROJECT);
       const ask = cfg.confirm || (async () => true);
       await this.enterRaw();
+      // the microcontroller: the agent is written for the RP2350 of the version 3 demo board
+      const mo = /M (.*)/.exec(await this.exec("import sys\nprint('M', sys.implementation._machine)\n", 5000));
+      const machine = mo ? mo[1].trim() : "";
+      if (/RP2040/i.test(machine)) throw new Error("this board has an RP2040 (" + machine + "): the MicroCPU IDE needs a demo board with an RP2350");
+      if (!/RP2350/i.test(machine)) throw new Error("this is not an RP2350 board (" + (machine || "it did not name its processor") + ")");
+      this.log(machine);
       // what the board is running now, from the interpreter as it stands
       let running = "";
       try {
@@ -493,7 +499,7 @@ hello()
       }
       this.log(a.fpga ? "Programming the FPGA with " + PROJECT : "Enabling " + PROJECT);
       const out = await this.exec("start()", 30000);
-      this.info = Object.assign(a, this._json(out), { running });
+      this.info = Object.assign(a, this._json(out), { running, machine });
       this.last = this._state(out);
       this.name = a.fpga ? "FPGA board" : "Chip (" + a.run + ")";
       return this.info;

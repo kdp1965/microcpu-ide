@@ -21,7 +21,8 @@ computer). Nothing is installed.
 
 **Connect board** asks for the serial port of a Tiny Tapeout demo board and then:
 
-1. finds out what the board carries: the FPGA breakout, or a chip and its shuttle;
+1. checks that the board's microcontroller is an RP2350 (a board with an RP2040 is refused with a
+   message), and finds out what it carries: the FPGA breakout, or a chip and its shuttle;
 2. on the FPGA breakout, uploads the MicroCPU bitstream (`bitstream.js`) if the board does not
    have it, and asks first if it has a different one or is running another design;
 3. enables `tt_um_pettit_microcpu` (on the FPGA: programs it) and starts the debug agent, a
