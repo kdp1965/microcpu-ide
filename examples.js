@@ -20,6 +20,11 @@
   "file": "fib.asm",
   "title": "Fibonacci numbers on the 8-bit output port {R1, R0}: 1 1 2 3 5 8 ... 233, then halt",
   "text": "; Fibonacci numbers on the 8-bit output port {R1, R0}: 1 1 2 3 5 8 ... 233, then halt.\n; x = R1:R0 (the port), y = R3:R2.  Each pass: x = x + y, then y = x - y (the old x).\n        LDI 0\n        ST  R0\n        ST  R1\n        ST  R3\n        LDI 1\n        ST  R2          ; x = 0, y = 1\n        JMP loop\n        .page\nloop:   LD  R0\n        ADD R2\n        ST  R0          ; x.lo += y.lo\n        LD  R1\n        ADC R3          ; x.hi + y.hi + carry\n        JC  done        ; past 255\n        ST  R1\n        LD  R0\n        SUB R2\n        ST  R2          ; y.lo = x.lo - y.lo\n        LD  R1\n        SBC R3\n        ST  R3          ; y.hi\n        JMP loop\n        .page\ndone:   LD  R0\n        SUB R2\n        ST  R0          ; put x.lo back, so the port holds the last number\n        HALT\n"
+ },
+ {
+  "file": "pointer.asm",
+  "title": "Pointer: INCP and DECP on a register pair (gf180mcu chip only)",
+  "text": "; Pointer: INCP and DECP on a register pair (gf180mcu chip only).\n; They step a pair as one 8-bit number, and are in the gf180mcu MicroCPU\n; (ttgf26e) only: set Chip to gf180mcu.\n;\n; Write (low nibble + high nibble of the address) into the 40 cells of the\n; external RAM from 0x0A.  The pointer {R1, R0} is stepped by INCP across the\n; 16-cell rows, and {R3, R2} counts the loop down with DECP, whose Z is of all\n; 8 bits.  At the end output ports 4 and 5 get 0xA and 0x5.\n        LDI 0x0A\n        ST  R0\n        LDI 0\n        ST  R1          ; pointer {R1, R0} = 0x0A\n        LDI 8\n        ST  R2\n        LDI 2\n        ST  R3          ; count {R3, R2} = 0x28 = 40\n        JMP loop\n        .page\nloop:   LD  R0\n        ADD R1\n        STM             ; mem[{R1, R0}] = R0 + R1\n        INCP R0         ; the pointer, 8 bits: R0 carries into R1\n        DECP R2         ; the count, 8 bits: R2 borrows from R3\n        BNZ loop        ; until all 8 bits are zero\n        LDI 0xA\n        OUT 4\n        LDI 0x5\n        OUT 5\n        HALT\n"
  }
 ];
   if (typeof module === "object" && module.exports) module.exports = m; else root.MC_EXAMPLES = m;
