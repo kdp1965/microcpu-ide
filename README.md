@@ -1,8 +1,9 @@
 # MicroCPU IDE
 
-A web page for writing, running and debugging programs for
-[MicroCPU](https://github.com/kdp1965/ttsky26e-um-pettit-microcpu) (`tt_um_pettit_microcpu`), a
-bit-serial 4-bit CPU in a Tiny Tapeout micro tile. It runs a program in a simulator in the page,
+A web page for writing, running and debugging programs for MicroCPU (`tt_um_pettit_microcpu`), a
+bit-serial 4-bit CPU in a Tiny Tapeout micro tile: the
+[sky130 one](https://github.com/kdp1965/ttsky26e-um-pettit-microcpu) of ttsky26e and the
+[gf180mcu one](https://github.com/kdp1965/ttgf26e-um-pettit-microcpu) of ttgf26e. It runs a program in a simulator in the page,
 or on the real thing through a Tiny Tapeout demo board over Web Serial (Chrome or Edge on a
 computer). Nothing is installed.
 
@@ -16,6 +17,11 @@ computer). Nothing is installed.
   a cell and type a hex digit to change it.
 - **Ports**: the 15 input ports (type a hex digit) and the 10 output ports.
 - **Calculator**: an 8-digit display and a keypad on the ports, to write a calculator for.
+- **Chip**: which MicroCPU the program is for. The gf180mcu chip has two instructions the sky130
+  chip does not, `INCP` and `DECP` (a register pair, R1:R0 or R3:R2, plus or minus 1 as one 8-bit
+  number); everything else is the same, so a program without them runs on both. With sky130
+  chosen the assembler marks them as errors. A connected board sets the choice itself: a chip by
+  its shuttle, the FPGA breakout as gf180mcu (the bitstream this page sends is that design).
 
 ## The board
 
@@ -30,6 +36,8 @@ computer). Nothing is installed.
    flash but the bitstream).
 
 A chip that has no `tt_um_pettit_microcpu` (any shuttle before ttsky26e) is refused with a message.
+On the FPGA breakout, if a different MicroCPU bitstream is on the board and you keep it, the page
+takes it for the sky130 design, without `INCP` and `DECP`.
 
 The agent is the host side of the chip: the program, the memory, the ports and the return
 addresses are in the RP2350. A PIO state machine gives each word its four clocks (a 1 MHz clock)
@@ -67,8 +75,10 @@ only number entry, `examples/counter.asm` a decimal counter on the display.
 The language of `tools/microcpu.py` in the chip's repository: one instruction a line, `label:`,
 `; comment`, `NAME = number` for a constant, numbers in decimal, `0x` or `0b`, `lo(label)` `mid(label)` `hi(label)` for the nibbles
 of an address, and `.page` to pad to the next 16-word page (`BR BZ BNZ BC` reach only their own
-page; `JMP JZ JNZ JC JNC CALL` take two words and reach everywhere). The instruction set is in the
-chip's [documentation](https://github.com/kdp1965/ttsky26e-um-pettit-microcpu/blob/main/docs/info.md).
+page; `JMP JZ JNZ JC JNC CALL` take two words and reach everywhere). `INCP R0`, `INCP R2`, `DECP R0`
+and `DECP R2` (gf180mcu only) name a pair by its low register. The instruction set is in the
+chips' documentation: [gf180mcu](https://github.com/kdp1965/ttgf26e-um-pettit-microcpu/blob/main/docs/info.md),
+[sky130](https://github.com/kdp1965/ttsky26e-um-pettit-microcpu/blob/main/docs/info.md).
 
 ## Running it locally
 
@@ -89,7 +99,8 @@ opened as a file, without the board (Web Serial needs https or localhost).
 ## Tests
 
 - `node test/test_model.js [CHIP_REPO]`: the assembler and the simulator against
-  `tools/microcpu.py` (the chip's test programs, and random ROMs word by word).
+  `tools/microcpu.py` of the gf180mcu chip's repository, which models both chips (the chip's test
+  programs, and random ROMs word by word, half of them as each chip).
 - `node test/test_board.js PORT [CHIP_REPO]`: `board.js` against a real board, compared with the
   simulator: programs, single steps, breakpoints, memory changes and keys. It reaches the port
   through `test/bridge.py`, which needs pyserial (`PYSERIAL_PYTHON` names a Python that has it).

@@ -5,7 +5,7 @@
 const fs = require("fs"), path = require("path"), cp = require("child_process");
 const { assemble } = require("../asm.js"), { Sim } = require("../sim.js");
 
-const chip = process.argv[2] || path.join(__dirname, "../../ttsky26e-um-pettit-microcpu");
+const chip = process.argv[2] || path.join(__dirname, "../../../ttgf26e/ttgf26e-um-pettit-microcpu");     // its model knows both chips
 const files = fs.readdirSync(path.join(chip, "test")).filter((f) => f.endsWith(".asm")).map((f) => path.join(chip, "test", f))
   .concat(fs.readdirSync(path.join(__dirname, "../examples")).filter((f) => f.endsWith(".asm") && !/keys|calc|counter/.test(f)).map((f) => path.join(__dirname, "../examples", f)));
 let seed = 12345;
@@ -17,6 +17,7 @@ for (let i = 0; i < 40; i++) {
   fuzz.push({ rom, inp: Array.from({ length: 15 }, () => rnd(16)), a: rnd(16), r: [rnd(16), rnd(16), rnd(16), rnd(16)], c: rnd(2), z: rnd(2),
               mem: Array.from({ length: 256 }, () => rnd(16)), words: 3000 });
 }
+for (const f of fuzz) f.variant = fuzz.indexOf(f) % 2 ? "sky" : "gf";
 const req = { asm: files.map((f) => fs.readFileSync(f, "utf8")), fuzz };
 const ans = JSON.parse(cp.execFileSync("python3", [path.join(__dirname, "ref.py"), chip], { input: JSON.stringify(req), maxBuffer: 1 << 28 }));
 
@@ -30,6 +31,10 @@ const same = (what, got, want) => {
     const name = path.basename(files[i]), want = ans.asm[i];
     const r = assemble(req.asm[i]);
     same(name + " errors", r.errors, []);
+    // for the sky130 chip: the same words, or an error on every INCP / DECP line and none else
+    const rs = assemble(req.asm[i], "sky"), pairs = req.asm[i].split(/\r?\n/).filter((l) => /^\s*(\w+:\s*)?(INCP|DECP)\b/i.test(l.split(";")[0])).length;
+    same(name + " for sky130: errors", rs.errors.length, pairs);
+    same(name + " for sky130: as the model", pairs ? "error" : rs.rom, want.sky);
     same(name + " rom", r.rom, want.rom);
     const sim = new Sim();
     await sim.load(r.rom);
@@ -41,11 +46,12 @@ const same = (what, got, want) => {
   }
   for (let i = 0; i < fuzz.length; i++) {
     const f = fuzz[i], want = ans.fuzz[i], sim = new Sim();
+    sim.variant = f.variant;
     await sim.load(f.rom);
     sim.a = f.a; sim.r = f.r.slice(); sim.c = f.c; sim.z = f.z; sim.mem.set(f.mem); sim.inp.set(f.inp);
     for (let k = 0; k < f.words; k++) sim._word();
     const st = await sim.state();
-    same("random ROM " + i, { pc: st.pc, a: st.a, r: st.r, c: st.c, z: st.z, mem: Array.from(st.mem), out: st.out }, want);
+    same("random ROM " + i + " (" + f.variant + ")", { pc: st.pc, a: st.a, r: st.r, c: st.c, z: st.z, mem: Array.from(st.mem), out: st.out }, want);
   }
   console.log(checks + " checks, " + bad + " failures");
   process.exit(bad ? 1 : 0);

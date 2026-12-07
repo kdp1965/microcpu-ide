@@ -31,6 +31,9 @@ tt = DemoBoard()
 PROJECT = "%PROJECT%"
 BITFILE = "/bitstreams/" + PROJECT + ".bin"
 FPGA = type(tt.shuttle).__name__ == "FPGAMux"
+# The gf180mcu MicroCPU (ttgf26e) has INCP and DECP on the codes F8..FF, one word each; in the sky130 one
+# (ttsky26e) those are jumps, with an address word after them.  The FPGA carries this page's bitstream: the gf one.
+GF = 1 if FPGA or not str(tt.shuttle.run).lower().startswith("ttsky") else 0
 BLOCK = 4096
 buf = bytearray(BLOCK)
 mv = memoryview(buf)
@@ -71,7 +74,7 @@ def hello():
             bit = [n, crc]
         except OSError:
             pass
-    print("J " + json.dumps({"fpga": FPGA, "run": str(tt.shuttle.run), "has": hasattr(tt.shuttle, PROJECT), "bit": bit}))
+    print("J " + json.dumps({"fpga": FPGA, "run": str(tt.shuttle.run), "has": hasattr(tt.shuttle, PROJECT), "bit": bit, "gf": GF}))
 
 def putfile(path, n):
     # a file from the host (the FPGA bitstream)
@@ -134,14 +137,14 @@ stack = array("H", [0] * 64)
 # pc, R1:R0, A, flags (Z, C), R3:R2 as the pins gave them, the last instruction, the stack pointer,
 # why it stopped (0 the count, 1 halt, 2 breakpoint, 3 a key was taken), instructions, words, skip
 st = array("I", [0] * 12)
-G = {"n": 0, "sm": None, "total": 0, "keys": []}
+G = {"n": 0, "sm": None, "total": 0, "keys": [], "gf": GF}
 
 @micropython.viper
 def _loop(n: int, limit: int):
     txf = ptr32(0x50300010); rxf = ptr32(0x50300020); fstat = ptr32(0x50300004)
     r16 = ptr16(rom); m = ptr8(mem); o = ptr8(out); ip = ptr8(inp); s = ptr32(st); sk = ptr16(stack); b = ptr8(bp)
     pc = int(s[0]); r = int(s[1]); a = int(s[2]); ui = int(s[5]); sp = int(s[6]); skip = int(s[10])
-    fl = int(s[3]); r32 = int(s[4])
+    fl = int(s[3]); r32 = int(s[4]); gf = int(s[11])
     pend = 0; x = 0; x2 = 0; count = 0; words = 0; u = 0; w = 0; reason = 0; port = 0
     while True:
         if pend == 0:
@@ -198,7 +201,7 @@ def _loop(n: int, limit: int):
                 ip[0] = 0; reason = 3               # the key was taken: the next one is Python's to give
             if npc == pc:
                 reason = 1
-            if (ui >> 4) == 0xF:
+            if (ui >> 4) == 0xF and ((ui & 8) == 0 or gf == 0):    # a jump: its address is next (F8..FF on gf: INCP, DECP)
                 pend = 1
         pc = npc
         if reason and pend == 0:
@@ -230,6 +233,7 @@ def reset():
     _chipreset()
     for i in range(12):
         st[i] = 0
+    st[11] = G["gf"]
     for i in range(10):
         out[i] = 0
     G["keys"] = []
@@ -252,6 +256,10 @@ def start():
     print("J " + json.dumps({"clock": 4000000 // (2 * H)}))
     reset()
 
+def setgf(v):
+    # which MicroCPU this is, when the page knows better (an FPGA left with another bitstream)
+    G["gf"] = v; st[11] = v
+
 def stop():
     if G["sm"]:
         G["sm"].active(0)
@@ -267,6 +275,16 @@ def show():
             old = ((r32 >> (4 * (k - 2))) & 15) ^ (0 if f == 1 else 1)
             v = a if f == 1 else (old + (1 if f == 2 else 15)) & 15
             r32 = (r32 & (0x0F if k == 3 else 0xF0)) | (v << (4 * (k - 2)))
+    elif (ui & 0xF8) == 0xF8 and G["gf"] and (ui & 2):
+        # INCP, DECP of {R3, R2} (or, not for programs, of R3 alone): both have their new bit 0 on the pins
+        dec = ui & 4; step = 15 if dec else 1
+        if ui & 1:
+            r3 = (((r32 >> 4) ^ 1) + step) & 15; r2 = r32 & 15
+        else:
+            old2 = (r32 & 15) ^ 1
+            t = 1 if old2 == (0 if dec else 15) else 0
+            r2 = (old2 + step) & 15; r3 = (((r32 >> 4) ^ t) + step * t) & 15
+        r32 = (r3 << 4) | r2
     sys.stdout.write("S %x %x %x %x %x %x %x %x %x|" % (st[0], st[2], st[3], st[1], r32, st[6], st[7], G["total"], len(G["keys"])))
     sys.stdout.write(binascii.hexlify(out).decode() + "|" + binascii.hexlify(inp).decode() + "|")
     sys.stdout.write(binascii.hexlify(mem).decode() + "|")
@@ -497,6 +515,12 @@ hello()
         throw new Error(a.fpga ? "the FPGA board has no bitstream for " + PROJECT + " and this page has none to send"
                                : "the chip on this board (shuttle " + a.run + ") has no project " + PROJECT);
       }
+      if (a.fpga && skipped) {
+        // the bitstream that was kept is not this page's: take it for the first MicroCPU, without INCP and DECP
+        a.gf = 0;
+        await this.exec("setgf(0)", 5000);
+      }
+      this.variant = a.gf ? "gf" : "sky";
       this.log(a.fpga ? "Programming the FPGA with " + PROJECT : "Enabling " + PROJECT);
       const out = await this.exec("start()", 30000);
       this.info = Object.assign(a, this._json(out), { running, machine });

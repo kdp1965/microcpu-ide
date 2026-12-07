@@ -2,6 +2,8 @@
 // sim.js - MicroCPU and its host in JavaScript: the same model as
 // tools/microcpu.py, behind the interface the board has (board.js), so the IDE
 // runs a program with or without a board.  Browser (global MCSim) or Node.
+// sim.variant: "gf" (the gf180mcu MicroCPU, with INCP and DECP; the default)
+// or "sky" (the sky130 one, where the codes F8..FF are jumps).
 //
 // A target:
 //   load(rom)            the program (12-bit words); resets
@@ -36,6 +38,7 @@
       this.keys = [];
       this.a = 0; this.r = [0, 0, 0, 0]; this.c = 0; this.z = 0;
       this.name = "Simulator";
+      this.variant = "gf";
       this._reset();
     }
 
@@ -104,7 +107,15 @@
         else { res = (a >> 1) | (n & 1 ? c << 3 : 0); cn = a & 1; }
       } else {
         const cond = (i) => [1, this.z, 1 - this.z, this.c, 1 - this.c, 1, 1, 1][i];
-        if (op === 15) { this.jt = cond(n & 7); this.pend = 1; }
+        if (op === 15 && n & 8 && this.variant !== "sky") {
+          // INCP, DECP (n = 1drr, rr the pair's low register): the pair as one 8-bit number
+          const step = n & 4 ? 15 : 1, h = n & 2 ? 3 : 1;
+          const hi = (this.r[h] + (this.r[h - 1] === (n & 4 ? 0 : 15) ? step : 0)) & 15;
+          const low = (rv + step) & 15;
+          if (!(k & 1)) this.r[h] = hi;
+          this.r[k] = low;                     // (an odd rr, not for programs: only that register steps)
+          this.z = low === 0 && hi === 0 ? 1 : 0;
+        } else if (op === 15) { this.jt = cond(n & 7); this.pend = 1; }
         else if (cond(op - 10)) np = (pc & 0xff0) | n;
       }
       if (res !== null) {

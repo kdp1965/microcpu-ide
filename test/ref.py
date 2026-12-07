@@ -13,10 +13,14 @@ ans = {"asm": [], "fuzz": []}
 for text in req["asm"]:
     rom = mc.assemble(text)
     n, m, h = mc.run(rom, limit=2000000)
-    ans["asm"].append({"rom": rom, "words": n, "pc": m.pc, "a": m.a, "r": m.r, "c": m.c, "z": m.z, "mem": h.mem, "out": h.out})
+    try:
+        sky = mc.assemble(text, "sky")
+    except ValueError:
+        sky = "error"
+    ans["asm"].append({"rom": rom, "words": n, "pc": m.pc, "a": m.a, "r": m.r, "c": m.c, "z": m.z, "mem": h.mem, "out": h.out, "sky": sky})
 for case in req["fuzz"]:
     rom = case["rom"]; inp = case["inp"]
-    m = mc.Model(); h = mc.Host(rom, lambda p: inp[p])
+    m = mc.Model(case.get("variant", "gf")); h = mc.Host(rom, lambda p: inp[p])
     m.a = case["a"]; m.r = list(case["r"]); m.c = case["c"]; m.z = case["z"]; h.mem = list(case["mem"])
     for i in range(case["words"]):
         pend = m.pend; ui = h.present(m.pc, pend, m.a, m.port); m.step(ui); h.took(ui, pend, m.a, m.port, m.port2)

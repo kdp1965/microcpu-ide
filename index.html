@@ -150,6 +150,12 @@
   <span id="target" class="chip"><i></i><span id="targetName">Simulator</span></span>
   <button id="connect">Connect board</button>
   <progress id="upload" max="1" value="0" hidden></progress>
+  <label title="Which MicroCPU the program is for. The gf180mcu chip has INCP and DECP; the sky130 chip does not. A connected board sets this itself.">Chip
+    <select id="chip">
+      <option value="gf">gf180mcu (ttgf26e)</option>
+      <option value="sky">sky130 (ttsky26e)</option>
+    </select>
+  </label>
   <span class="spacer"></span>
   <select id="examples" aria-label="Load an example"><option value="">Examples…</option></select>
   <button id="open">Open…</button>

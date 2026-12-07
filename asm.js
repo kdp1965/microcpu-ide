@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // asm.js - the MicroCPU assembler, the same language as tools/microcpu.py in
-// ttsky26e-um-pettit-microcpu, with the line of every word kept for the
-// editor.  Browser (global MCAsm) or Node (module.exports).
+// the chip's repository, with the line of every word kept for the editor.
+// Browser (global MCAsm) or Node (module.exports).
+//
+// There are two MicroCPUs: the gf180mcu one (ttgf26e, variant "gf") has INCP
+// and DECP, one word each, on the codes F8..FF, which in the sky130 one
+// (ttsky26e, "sky") are jumps.  Everything else is the same.
 (function (root, factory) {
   const m = factory();
   if (typeof module === "object" && module.exports) module.exports = m;
@@ -15,7 +19,8 @@
   const SHF = { SHR: 0, RRC: 1, SHL: 2, RLC: 3 };
   const BRA = { BR: 10, BZ: 11, BNZ: 12, BC: 13 };
   const JMP = { JMP: 0, JZ: 1, JNZ: 2, JC: 3, JNC: 4, CALL: 5, RET: 6, JPX: 7 };
-  const OTHER = ["OUT", "STM", "STN", "LDM", "HALT", "NOP"];
+  const PAIR = { INCP: 0xf8, DECP: 0xfc };          // + 2 for the pair {R3, R2}; variant "gf" only
+  const OTHER = ["OUT", "STM", "STN", "LDM", "HALT", "NOP", "INCP", "DECP"];
   const MNEMONICS = [].concat(Object.keys(IMM), Object.keys(REG), Object.keys(SHF), Object.keys(BRA), Object.keys(JMP), OTHER);
   const NEEDS_ARG = new Set([].concat(Object.keys(IMM), Object.keys(REG), Object.keys(BRA), ["OUT", "JMP", "JZ", "JNZ", "JC", "JNC", "CALL"]));
 
@@ -32,7 +37,8 @@
   // -> { rom: [12-bit words], errors: [{line, msg}], rows: [{line, addr, words}],
   //      lineAddr: [address of the first word of each line, or -1], addrLine: {address: line},
   //      labels: {name: address} }      lines count from 0
-  function assemble(text) {
+  function assemble(text, variant) {
+    const gf = variant !== "sky";
     const src = text.split(/\r?\n/);
     const items = [];                 // { pc, s, line }
     const labels = {}, errors = [];
@@ -102,6 +108,11 @@
           const v = num(arg);
           if (!(v >= 0 && v <= 9)) fail("OUT port 0..9");
           words = [0x94 + v];
+        } else if (mn in PAIR) {
+          if (!gf) fail(mn + " is not in the sky130 MicroCPU (ttsky26e)");
+          const low = has ? reg(arg) : 0;
+          if (low !== 0 && low !== 2) fail(mn + " R0 (the pair R1:R0) or R2 (the pair R3:R2)");
+          words = [PAIR[mn] | low];
         } else if (mn === "STM") words = [0x9f];
         else if (mn === "STN") words = [0x9e];
         else if (mn === "LDM") words = [0xef];
@@ -132,7 +143,7 @@
   }
 
   // one instruction as text, for the status line (w2: the word after a jump)
-  function disasm(w, w2) {
+  function disasm(w, w2, variant) {
     const op = (w >> 4) & 15, n = w & 15;
     const find = (o, v) => Object.keys(o).find((k) => o[k] === v);
     if (op <= 5) return find(IMM, op) + " " + n;
@@ -140,6 +151,7 @@
     if (op === 9) return n < 4 ? find(SHF, n) : n === 15 ? "STM" : n === 14 ? "STN" : "OUT " + (n - 4);
     if (op <= 13) return find(BRA, op) + " " + n;
     if (op === 14) return n === 15 ? "LDM" : "IN " + n;
+    if (n & 8 && variant !== "sky") return (n & 4 ? "DECP R" : "INCP R") + (n & 3);
     const j = find(JMP, n & 7);
     return j === "RET" || j === "JPX" ? j : j + " 0x" + hex3(w2 || 0);
   }

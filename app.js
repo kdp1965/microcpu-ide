@@ -7,6 +7,7 @@
   const hex = (v, w) => v.toString(16).toUpperCase().padStart(w || 1, "0");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const STORE = "microcpu-ide.source";
+  const STORE_CHIP = "microcpu-ide.chip";
 
   const sim = new MCSim.Sim();
   const S = {
@@ -18,6 +19,7 @@
     running: false, stop: false, loop: null, busy: false,
     state: null, shown: null,
     sel: 0,                 // the selected memory cell
+    variant: "gf",          // which MicroCPU: "gf" (INCP and DECP) or "sky"; a board says which it is
   };
 
   function log(text, cls) {
@@ -54,7 +56,7 @@
 
   function assembleNow() {
     clearTimeout(asmTimer);
-    S.asm = MCAsm.assemble(editor.getValue());
+    S.asm = MCAsm.assemble(editor.getValue(), S.variant);
     editor.setListing(S.asm.rows, S.asm.errors);
     const e = S.asm.errors, el = $("asm");
     if (e.length) {
@@ -183,7 +185,7 @@
       "<span>{R3, R2}</span><b>0x" + hex(n2, 2) + " = " + n2 + "</b>" +
       "<span>words given</span><b>" + st.total.toLocaleString("en-US") + (st.keys ? " (" + st.keys + " keys)" : "") + "</b>";
     const rom = S.loaded ? S.loaded.rom : [];
-    $("next").textContent = final && st.pc < rom.length ? "next: " + MCAsm.disasm(rom[st.pc], rom[st.pc + 1]) : "";
+    $("next").textContent = final && st.pc < rom.length ? "next: " + MCAsm.disasm(rom[st.pc], rom[st.pc + 1], S.variant) : "";
 
     for (let d = 0; d < 8; d++) {
       const g = GLYPH[st.out[d] & 15];
@@ -336,6 +338,17 @@
   });
 
   // ---------------------------------------------------------------- the board
+  // which MicroCPU: the simulator's is the user's choice, a board's is what it carries
+  function setVariant(v, fromBoard) {
+    S.variant = v === "sky" ? "sky" : "gf";
+    sim.variant = S.variant;
+    $("chip").value = S.variant;
+    $("chip").disabled = !!fromBoard;
+    if (!fromBoard) { try { localStorage.setItem(STORE_CHIP, S.variant); } catch (e) { /* private window */ } }
+    S.loaded = null; S.loadedText = null;
+    assembleNow();
+  }
+
   function setTarget(t, label) {
     S.target = t;
     $("targetName").textContent = label;
@@ -353,6 +366,9 @@
     try { if (writer) writer.releaseLock(); } catch (e) { /* gone */ }
     try { await port.close(); } catch (e) { /* gone */ }
     setTarget(sim, "Simulator");
+    let chip = "gf";
+    try { chip = localStorage.getItem(STORE_CHIP) || "gf"; } catch (e) { /* private window */ }
+    setVariant(chip, false);
     log(lost ? "The board is gone: back to the simulator" : "Disconnected: back to the simulator");
     setStatus("Not loaded");
     render(await sim.state(), true);
@@ -390,6 +406,8 @@
       up.hidden = true;
       S.board = board;
       setTarget(board, info.fpga ? "FPGA board · MicroCPU" : "Chip " + info.run + " · MicroCPU");
+      setVariant(board.variant, true);
+      if (board.variant === "sky") log("This MicroCPU is the sky130 one: it has no INCP and DECP");
       log("MicroCPU is running" + (info.fpga ? " in the FPGA" : " on the chip (shuttle " + info.run + ")") + ", clocked at " + info.clock / 1000 + " kHz while a word is given", "ok");
       render(board.last, true);
       setStatus("Connected: not loaded");
@@ -453,7 +471,10 @@
   let text = null;
   try { text = localStorage.getItem(STORE); } catch (e) { /* private window */ }
   if (text && text.trim()) editor.setValue(text); else { fileName = MC_EXAMPLES[0].file; editor.setValue(MC_EXAMPLES[0].text); }
-  assembleNow();
+  let chip = "gf";
+  try { chip = localStorage.getItem(STORE_CHIP) || "gf"; } catch (e) { /* private window */ }
+  $("chip").onchange = (e) => { if (!S.board) pause().then(() => setVariant(e.target.value, false)); };
+  setVariant(chip, false);            // (assembles)
   sim.state().then((st) => render(st, true));
   log("Simulator ready. Load runs the program here; Connect board runs it on a Tiny Tapeout demo board.");
   updateButtons();
