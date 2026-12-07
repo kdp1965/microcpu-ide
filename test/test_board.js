@@ -8,7 +8,7 @@ const fs = require("fs"), path = require("path"), cp = require("child_process");
 const { assemble } = require("../asm.js"), { Sim } = require("../sim.js"), { Board, crc32 } = require("../board.js");
 const BS = require("../bitstream.js");
 
-const chip = process.argv[3] || path.join(__dirname, "../../ttsky26e-um-pettit-microcpu");
+const chip = process.argv[3] || path.join(__dirname, "../../../ttgf26e/ttgf26e-um-pettit-microcpu");     // its tests include INCP and DECP
 const files = fs.readdirSync(path.join(chip, "test")).filter((f) => f.endsWith(".asm") && f !== "count.asm").map((f) => path.join(chip, "test", f))
   .concat(fs.readdirSync(path.join(__dirname, "../examples")).filter((f) => f.endsWith(".asm")).map((f) => path.join(__dirname, "../examples", f)));
 let checks = 0, bad = 0;
